@@ -19,18 +19,45 @@ def make_safe_filename(purpose_name):
 
 
 def save_data(filename, data):
+    """Atomic save: write to a temp file, then replace the real file."""
     path = os.path.join(DATA_DIR, filename)
-    with open(path, "w", encoding="utf-8") as f:
+    tmp_path = path + ".tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=4)
+    os.replace(tmp_path, path)
 
 
 def load_data(filename):
     path = os.path.join(DATA_DIR, filename)
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+            data = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError, OSError):
         return None
+
+    if isinstance(data, dict):
+        if data.get("mode") not in ("budget", "normal"):
+            data["mode"] = "normal"
+        if not isinstance(data.get("expenses"), dict):
+            data["expenses"] = {}
+        if not isinstance(data.get("monthly_budget"), (int, float)):
+            data["monthly_budget"] = 0
+        if not isinstance(data.get("daily_plan"), (int, float)):
+            data["daily_plan"] = 0
+        if not data.get("icon"):
+            data["icon"] = "🍛"
+    return data
+
+
+def parse_amount(text, allow_zero=False):
+    """Parse an integer amount; accepts commas, spaces and the ₹ sign."""
+    cleaned = (text or "").replace(",", "").replace("₹", "").strip()
+    if cleaned == "":
+        raise ValueError
+    value = int(cleaned)
+    if value < 0 or (value == 0 and not allow_zero):
+        raise ValueError
+    return value
 
 
 def delete_purpose_file(filename):
@@ -44,7 +71,7 @@ def list_purposes():
     for fname in sorted(os.listdir(DATA_DIR)):
         if fname.endswith(".json"):
             data = load_data(fname)
-            if data and "purpose" in data:
+            if isinstance(data, dict) and data.get("purpose"):
                 purposes.append((fname, data))
     return purposes
 
@@ -65,7 +92,7 @@ def get_month_spent(data, month_heading=None):
     total = 0
     for entries in month_data.values():
         for entry in entries:
-            total += entry["amount"]
+            total += entry.get("amount", 0)
     return total
 
 
@@ -116,7 +143,8 @@ async def main(page: ft.Page):
     page.bgcolor = "#05070A"
     page.window.width = 390
     page.window.height = 780
-    page.padding = ft.Padding.only(left=14, right=14, top=18, bottom=14)
+    APP_PADDING = ft.Padding.only(left=28, right=28, top=72, bottom=56)
+    page.padding = APP_PADDING
     page.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
 
     def neon_pill_fab(label, on_click):
@@ -183,7 +211,7 @@ async def main(page: ft.Page):
             animate_scale=ft.Animation(750, ft.AnimationCurve.EASE_OUT_BACK),
             animate_opacity=ft.Animation(550, ft.AnimationCurve.EASE_IN),
             animate_rotation=ft.Animation(240, ft.AnimationCurve.EASE_IN_OUT),
-            content=ft.Image(src="logo.png", width=195, height=195),
+            content=ft.Image(src="logo.png", width=195, height=195, error_content=ft.Text("👻", size=100, text_align=ft.TextAlign.CENTER)),
         )
 
         title_text = ft.Text(
@@ -272,15 +300,12 @@ async def main(page: ft.Page):
         page.update()
         await asyncio.sleep(0.42)
 
-        page.padding = ft.Padding.only(left=14, right=14, top=18, bottom=14)
+        page.padding = APP_PADDING
         page.bgcolor = "#05070A"
         show_hub()
 
     # -------- SCREEN 1: PURPOSE HUB --------
     def show_hub(e=None):
-        page.controls.clear()
-        page.padding = ft.Padding.only(left=14, right=14, top=18, bottom=14)
-        page.bgcolor = "#05070A"
         month_heading = date.today().strftime("%B %Y")
 
         header = ft.Row(
@@ -516,8 +541,16 @@ async def main(page: ft.Page):
                 cards.controls.append(card)
             cards.controls.append(ft.Container(height=76))
 
-        page.floating_action_button = neon_pill_fab("New Purpose", open_new_purpose_dialog)
-        page.add(header, ft.Container(height=14), cards, footer_credit())
+        hub_view = ft.View(
+            route="/",
+            bgcolor="#05070A",
+            padding=APP_PADDING,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            floating_action_button=neon_pill_fab("New Purpose", open_new_purpose_dialog),
+            controls=[header, ft.Container(height=14), cards, footer_credit()],
+        )
+        page.views.clear()
+        page.views.append(hub_view)
         page.update()
 
     def open_new_purpose_dialog(e):
@@ -589,10 +622,8 @@ async def main(page: ft.Page):
 
             if mode == "budget":
                 try:
-                    monthly_budget = int(budget_field.value)
-                    daily_plan = int(daily_field.value or "0")
-                    if monthly_budget <= 0 or daily_plan < 0:
-                        raise ValueError
+                    monthly_budget = parse_amount(budget_field.value, allow_zero=False)
+                    daily_plan = parse_amount(daily_field.value or "0", allow_zero=True)
                 except ValueError:
                     error_text.value = "Enter a valid monthly budget (> 0)."
                     page.update()
@@ -641,9 +672,7 @@ async def main(page: ft.Page):
         if year is None or month is None:
             year, month = today.year, today.month
 
-        page.controls.clear()
-        page.padding = ft.Padding.only(left=14, right=14, top=18, bottom=14)
-        page.bgcolor = "#05070A"
+        # Tracker renders in its own View stacked above the Hub so Android Back works
         month_heading = date(year, month, 1).strftime("%B %Y")
         month_data = data.get("expenses", {}).get(month_heading, {})
         icon_char = data.get("icon", "🍛")
@@ -997,9 +1026,7 @@ async def main(page: ft.Page):
                     page.update()
                     return
                 try:
-                    amount = int(amount_field.value)
-                    if amount <= 0:
-                        raise ValueError
+                    amount = parse_amount(amount_field.value, allow_zero=False)
                 except ValueError:
                     err_text.value = "Enter a valid amount (> 0)."
                     page.update()
@@ -1026,10 +1053,26 @@ async def main(page: ft.Page):
             )
             page.show_dialog(dlg)
 
-        page.floating_action_button = neon_pill_fab("Add Expense", open_add_expense_dialog)
-        page.add(top_bar, month_bar, ft.Container(height=4), body, footer_credit())
+        tracker_view = ft.View(
+            route=f"/tracker/{filename}",
+            bgcolor="#05070A",
+            padding=APP_PADDING,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            floating_action_button=neon_pill_fab("Add Expense", open_add_expense_dialog),
+            controls=[top_bar, month_bar, ft.Container(height=4), body, footer_credit()],
+        )
+        if len(page.views) > 1:
+            page.views[-1] = tracker_view
+        else:
+            page.views.append(tracker_view)
         page.update()
 
+    def handle_view_pop(e: ft.ViewPopEvent):
+        if e.view in page.views:
+            page.views.remove(e.view)
+        show_hub()
+
+    page.on_view_pop = handle_view_pop
     await show_splash()
 
 
