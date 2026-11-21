@@ -1,0 +1,16 @@
+[project]
+name = "expense-tracker"
+version = "1.0.0"
+description = "Offline Expense Tracker"
+requires-python = ">=3.12"
+dependencies = [
+    "flet>=0.80.0",
+]
+
+[tool.flet]
+org = "com.subhadip"
+product = "Expense Tracker"
+company = "Subhadip Ghosh"
+
+[tool.flet.app]
+path = "src"
