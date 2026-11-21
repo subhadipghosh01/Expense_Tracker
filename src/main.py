@@ -143,7 +143,7 @@ async def main(page: ft.Page):
     page.bgcolor = "#05070A"
     page.window.width = 390
     page.window.height = 780
-    APP_PADDING = ft.Padding.only(left=28, right=28, top=72, bottom=56)
+    APP_PADDING = ft.Padding.only(left=28, right=28, top=36, bottom=14)
     page.padding = APP_PADDING
     page.horizontal_alignment = ft.CrossAxisAlignment.STRETCH
 
