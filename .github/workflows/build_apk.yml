@@ -13,8 +13,13 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install Flet
-        run: pip install "flet[all]"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Install Flet & extensions
+        run: pip install "flet[all]>=1.1.2" flet-audio flet-notifications
 
       - name: Build Android APK
         run: flet build apk --arch arm64-v8a --android-legacy-packaging --verbose --yes
