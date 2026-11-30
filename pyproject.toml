@@ -9,7 +9,6 @@ dependencies = [
     "flet-notifications",
 ]
 
-
 [tool.flet]
 org = "com.subhadip"
 product = "Expense Tracker"
@@ -17,3 +16,8 @@ company = "Subhadip Ghosh"
 
 [tool.flet.app]
 path = "src"
+
+[tool.flet.android.permission]
+"android.permission.POST_NOTIFICATIONS" = true
+"android.permission.VIBRATE" = true
+"android.permission.RECEIVE_BOOT_COMPLETED" = true
