@@ -4,8 +4,11 @@ version = "1.0.0"
 description = "Offline Expense Tracker"
 requires-python = ">=3.12"
 dependencies = [
-    "flet>=0.80.0",
+    "flet>=1.1.2",
+    "flet-audio",
+    "flet-notifications",
 ]
+
 
 [tool.flet]
 org = "com.subhadip"
